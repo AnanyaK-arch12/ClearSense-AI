@@ -1,0 +1,93 @@
+from backend.engine.ambiguity_detector import (
+    detect_lexical_ambiguity,
+    detect_syntactic_ambiguity,
+    detect_referential_ambiguity,
+)
+
+
+# -----------------------------
+# Lexical ambiguity tests
+# -----------------------------
+
+def test_financial_bank_is_resolved():
+    result = detect_lexical_ambiguity(
+        "I deposited money in the bank."
+    )
+
+    assert result["is_ambiguous"] is False
+    assert result["detected_words"][0]["resolved_interpretation"] == (
+        "A financial institution"
+    )
+
+
+def test_river_bank_is_resolved():
+    result = detect_lexical_ambiguity(
+        "We sat beside the river bank."
+    )
+
+    assert result["is_ambiguous"] is False
+    assert result["detected_words"][0]["resolved_interpretation"] == (
+        "Land beside a river"
+    )
+
+
+def test_bank_without_context_is_ambiguous():
+    result = detect_lexical_ambiguity("I saw a bank.")
+
+    assert result["is_ambiguous"] is True
+    assert result["category"] == "lexical"
+    assert result["detected_words"][0]["resolved_interpretation"] is None
+
+
+def test_light_as_low_weight_is_resolved():
+    result = detect_lexical_ambiguity("This bag is light.")
+
+    assert result["is_ambiguous"] is False
+    assert result["detected_words"][0]["resolved_interpretation"] == (
+        "Something that is not heavy"
+    )
+
+
+# -----------------------------
+# Syntactic ambiguity tests
+# -----------------------------
+
+def test_known_syntactic_ambiguity_is_detected():
+    result = detect_syntactic_ambiguity(
+        "I saw the man with the telescope."
+    )
+
+    assert result["is_ambiguous"] is True
+    assert result["category"] == "syntactic"
+    assert len(result["interpretations"]) == 2
+
+
+def test_unmatched_sentence_has_no_syntactic_ambiguity():
+    result = detect_syntactic_ambiguity(
+        "The students completed their assignments."
+    )
+
+    assert result["is_ambiguous"] is False
+
+
+# -----------------------------
+# Referential ambiguity tests
+# -----------------------------
+
+def test_competing_pronoun_references_are_detected():
+    result = detect_referential_ambiguity(
+        "Ravi told Arjun that he was selected."
+    )
+
+    assert result["is_ambiguous"] is True
+    assert result["category"] == "referential"
+    assert result["ambiguous_reference"] == "he"
+    assert result["possible_references"] == ["Ravi", "Arjun"]
+
+
+def test_single_candidate_does_not_trigger_ambiguity():
+    result = detect_referential_ambiguity(
+        "Ravi said that he was selected."
+    )
+
+    assert result["is_ambiguous"] is False

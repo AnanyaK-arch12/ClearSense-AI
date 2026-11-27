@@ -1,0 +1,79 @@
+
+[
+  {
+    "id": "LEX-01",
+    "sentence": "I deposited money in the bank.",
+    "context": [],
+    "expected_ambiguous": false
+  },
+  {
+    "id": "LEX-02",
+    "sentence": "We sat beside the river bank.",
+    "context": [],
+    "expected_ambiguous": false
+  },
+  {
+    "id": "LEX-03",
+    "sentence": "The bat flew out of the cave.",
+    "context": [],
+    "expected_ambiguous": false
+  },
+  {
+    "id": "LEX-04",
+    "sentence": "The player swung the bat.",
+    "context": [],
+    "expected_ambiguous": false
+  },
+  {
+    "id": "LEX-05",
+    "sentence": "Turn on the light.",
+    "context": [],
+    "expected_ambiguous": false
+  },
+  {
+    "id": "LEX-06",
+    "sentence": "I saw a bank.",
+    "context": [],
+    "expected_ambiguous": true,
+    "expected_category": "lexical"
+  },
+  {
+    "id": "LEX-07",
+    "sentence": "I saw a bat.",
+    "context": [],
+    "expected_ambiguous": true,
+    "expected_category": "lexical"
+  },
+  {
+    "id": "SYN-01",
+    "sentence": "I saw the man with the telescope.",
+    "context": [],
+    "expected_ambiguous": true,
+    "expected_category": "syntactic"
+  },
+  {
+    "id": "REF-01",
+    "sentence": "Ravi told Arjun that he was selected.",
+    "context": [],
+    "expected_ambiguous": true,
+    "expected_category": "referential"
+  },
+  {
+    "id": "REF-02",
+    "sentence": "Ravi said that he was selected.",
+    "context": [],
+    "expected_ambiguous": false
+  },
+  {
+    "id": "REF-03",
+    "sentence": "The students completed their assignments.",
+    "context": [],
+    "expected_ambiguous": false
+  },
+  {
+    "id": "CLEAR-01",
+    "sentence": "The sun rises in the east.",
+    "context": [],
+    "expected_ambiguous": false
+  }
+]
