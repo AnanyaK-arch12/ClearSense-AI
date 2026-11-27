@@ -128,3 +128,49 @@ def test_analyze_resolves_when_only_one_candidate_has_evidence():
     assert data["context_analysis"]["status"] == "resolved"
     assert data["resolution"]["resolved_reference"] == "Arjun"
     assert data["clarification"] is None
+
+def test_analyze_recognizes_alternative_exclusive_evidence():
+    expressions = [
+        "Arjun alone applied for the position.",
+        "Nobody except Arjun applied for the position.",
+        "Arjun was the sole applicant."
+    ]
+
+    for expression in expressions:
+        response = client.post(
+            "/analyze",
+            json={
+                "sentence": "Ravi told Arjun that he was selected.",
+                "context": [expression]
+            }
+        )
+
+        assert response.status_code == 200
+
+        data = response.json()
+
+        assert data["context_analysis"]["status"] == "resolved"
+        assert data["resolution"]["resolved_reference"] == "Arjun"
+
+
+def test_analyze_detects_conflict_with_alternative_evidence():
+    response = client.post(
+        "/analyze",
+        json={
+            "sentence": "Ravi told Arjun that he was selected.",
+            "context": [
+                "Arjun was the sole applicant.",
+                "Ravi received the offer."
+            ]
+        }
+    )
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert data["context_analysis"]["status"] == "unresolved"
+    assert set(
+        data["context_analysis"]["conflicting_references"]
+    ) == {"Ravi", "Arjun"}
+    assert data["clarification"]["requires_clarification"] is True

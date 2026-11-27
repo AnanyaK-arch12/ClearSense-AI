@@ -10,9 +10,8 @@ def analyze_referential_context(
     """
     Analyse contextual evidence for possible pronoun references.
 
-    Resolve only when contextual evidence supports exactly one
-    candidate. If multiple candidates have supporting evidence,
-    preserve the ambiguity and request clarification.
+    Supports multiple linguistic expressions of contextual evidence.
+    Resolves only when exactly one candidate has supporting evidence.
     """
 
     if not possible_references:
@@ -41,16 +40,35 @@ def analyze_referential_context(
         " ".join(context).lower()
     )
 
-    evidence_patterns = [
+    # Exclusive evidence explicitly distinguishes one candidate.
+    exclusive_patterns = [
         "only {person} applied",
-        "only {person} was interviewed",
-        "only {person} was selected",
+        "{person} alone applied",
+        "nobody except {person} applied",
+        "no one except {person} applied",
+        "{person} was the sole applicant",
+        "{person} was the only applicant",
+        "only {person} submitted an application",
+        "{person} alone submitted an application",
+        "nobody except {person} submitted an application",
+        "no one except {person} submitted an application",
+        "{person} was the only person who applied",
+        "{person} was the only one who applied"
+    ]
+
+    # Supporting evidence indicates an event or role associated
+    # with a candidate, but does not explicitly exclude others.
+    supporting_patterns = [
         "{person} was the candidate",
         "{person} received the offer",
         "{person} got the position",
         "{person} was promoted",
         "{person} completed the task",
-        "{person} was responsible"
+        "{person} was responsible",
+        "only {person} was interviewed",
+        "only {person} was selected",
+        "the offer was given to {person}",
+        "the position was offered to {person}"
     ]
 
     evidence_found = []
@@ -60,33 +78,37 @@ def analyze_referential_context(
         normalized_person = person.lower()
         person_has_evidence = False
 
-        for pattern in evidence_patterns:
-            evidence_text = pattern.format(
-                person=normalized_person
-            )
+        pattern_groups = [
+            ("exclusive", exclusive_patterns),
+            ("supporting", supporting_patterns)
+        ]
 
-            # Match complete phrases rather than partial words.
-            evidence_pattern = (
-                r"(?<!\w)"
-                + re.escape(evidence_text)
-                + r"(?!\w)"
-            )
+        for evidence_type, patterns in pattern_groups:
+            for pattern in patterns:
+                evidence_text = pattern.format(
+                    person=normalized_person
+                )
 
-            if re.search(evidence_pattern, combined_context):
-                person_has_evidence = True
+                # Match complete phrases, not partial words.
+                evidence_pattern = (
+                    r"(?<!\w)"
+                    + re.escape(evidence_text)
+                    + r"(?!\w)"
+                )
 
-                evidence_found.append({
-                    "reference": person,
-                    "evidence": evidence_text,
-                    "type": "supporting"
-                })
+                if re.search(evidence_pattern, combined_context):
+                    person_has_evidence = True
+
+                    evidence_found.append({
+                        "reference": person,
+                        "evidence": evidence_text,
+                        "type": evidence_type
+                    })
 
         if person_has_evidence:
             supported_references.append(person)
 
-    # Evidence for multiple candidates is a conflict.
-    # Do not choose a candidate based only on the number
-    # of matching phrases.
+    # Multiple supported candidates mean conflicting evidence.
     if len(supported_references) > 1:
         return {
             "status": "unresolved",
@@ -96,12 +118,11 @@ def analyze_referential_context(
             "conflicting_references": supported_references,
             "reason": (
                 "Contextual evidence supports multiple candidates. "
-                "The system cannot safely determine the intended "
-                "reference without user clarification."
+                "User clarification is required."
             )
         }
 
-    # Resolve only when exactly one candidate has evidence.
+    # Exactly one candidate has supporting evidence.
     if len(supported_references) == 1:
         resolved_person = supported_references[0]
 
