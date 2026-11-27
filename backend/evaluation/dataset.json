@@ -108,42 +108,123 @@
     "expected_ambiguous": false
   },
   {
-  "id": "LEX-13",
-  "sentence": "The room was filled with light.",
-  "context": [],
-  "expected_ambiguous": false
-},
+    "id": "LEX-13",
+    "sentence": "The room was filled with light.",
+    "context": [],
+    "expected_ambiguous": false
+  },
   {
     "id": "LEX-14",
     "sentence": "I waited near the bank.",
     "context": [],
     "expected_ambiguous": true,
     "expected_category": "lexical"
+  },
+  {
+    "id": "SYN-02",
+    "sentence": "She hit the thief with a stick.",
+    "context": [],
+    "expected_ambiguous": true,
+    "expected_category": "syntactic"
+  },
+  {
+    "id": "SYN-03",
+    "sentence": "I bought a book with a blue cover.",
+    "context": [],
+    "expected_ambiguous": false
+  },
+  {
+    "id": "SYN-04",
+    "sentence": "The girl with the red bag smiled.",
+    "context": [],
+    "expected_ambiguous": false
+  },
+  {
+    "id": "SYN-05",
+    "sentence": "He ate dinner with his family.",
+    "context": [],
+    "expected_ambiguous": false
+  },
+  {
+    "id": "REF-04",
+    "sentence": "Ravi told Arjun that he was selected.",
+    "context": [
+      "Arjun alone applied for the position."
+    ],
+    "expected_ambiguous": true,
+    "expected_category": "referential",
+    "expected_resolution_status": "resolved",
+    "expected_reference": "Arjun"
+  },
+  {
+    "id": "REF-05",
+    "sentence": "Ravi told Arjun that he was selected.",
+    "context": [
+      "Only Arjun applied for the position."
+    ],
+    "expected_ambiguous": true,
+    "expected_category": "referential",
+    "expected_resolution_status": "resolved",
+    "expected_reference": "Arjun"
+  },
+  {
+    "id": "REF-06",
+    "sentence": "Ravi told Arjun that he was selected.",
+    "context": [
+      "Only Ravi was interviewed."
+    ],
+    "expected_ambiguous": true,
+    "expected_category": "referential",
+    "expected_resolution_status": "resolved",
+    "expected_reference": "Ravi"
+  },
+  {
+    "id": "REF-07",
+    "sentence": "Ravi told Arjun that he was selected.",
+    "context": [
+      "Ravi received the offer. Arjun received the offer."
+    ],
+    "expected_ambiguous": true,
+    "expected_category": "referential",
+    "expected_resolution_status": "unresolved"
+  },
+  {
+    "id": "REF-08",
+    "sentence": "Ravi told Arjun that he was selected.",
+    "context": [
+      "Ravi and Arjun attended the same meeting."
+    ],
+    "expected_ambiguous": true,
+    "expected_category": "referential",
+    "expected_resolution_status": "unresolved"
+  },
+  {
+    "id": "REF-09",
+    "sentence": "Ravi told Arjun that he was selected.",
+    "context": [],
+    "expected_ambiguous": true,
+    "expected_category": "referential",
+    "expected_resolution_status": "unresolved"
+  },
+  {
+    "id": "REF-10",
+    "sentence": "Ravi told Arjun that he was selected.",
+    "context": [
+      "The position was offered to Ravi."
+    ],
+    "expected_ambiguous": true,
+    "expected_category": "referential",
+    "expected_resolution_status": "resolved",
+    "expected_reference": "Ravi"
+  },
+  {
+    "id": "REF-11",
+    "sentence": "Ravi told Arjun that he was selected.",
+    "context": [
+      "Ravi was promoted. Arjun was promoted."
+    ],
+    "expected_ambiguous": true,
+    "expected_category": "referential",
+    "expected_resolution_status": "unresolved"
   }
-  ,
-{
-  "id": "SYN-02",
-  "sentence": "She hit the thief with a stick.",
-  "context": [],
-  "expected_ambiguous": true,
-  "expected_category": "syntactic"
-},
-{
-  "id": "SYN-03",
-  "sentence": "I bought a book with a blue cover.",
-  "context": [],
-  "expected_ambiguous": false
-},
-{
-  "id": "SYN-04",
-  "sentence": "The girl with the red bag smiled.",
-  "context": [],
-  "expected_ambiguous": false
-},
-{
-  "id": "SYN-05",
-  "sentence": "He ate dinner with his family.",
-  "context": [],
-  "expected_ambiguous": false
-}
 ]

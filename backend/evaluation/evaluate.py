@@ -16,17 +16,15 @@ DATASET_PATH = Path(__file__).with_name("dataset.json")
 client = TestClient(app)
 
 CATEGORIES = ["lexical", "syntactic", "referential"]
+RESOLUTION_STATUSES = {"resolved", "unresolved"}
 
 
 def load_dataset():
     with DATASET_PATH.open("r", encoding="utf-8") as file:
         dataset = json.load(file)
 
-    if not isinstance(dataset, list):
-        raise ValueError("Evaluation dataset must be a JSON list.")
-
-    if not dataset:
-        raise ValueError("Evaluation dataset is empty.")
+    if not isinstance(dataset, list) or not dataset:
+        raise ValueError("Evaluation dataset must be a non-empty JSON list.")
 
     for example in dataset:
         required_fields = {"id", "sentence", "expected_ambiguous"}
@@ -34,6 +32,11 @@ def load_dataset():
         if not required_fields.issubset(example):
             raise ValueError(
                 f"Example is missing required fields: {example}"
+            )
+
+        if not isinstance(example["context"], list):
+            raise ValueError(
+                f"Context must be a list in {example['id']}"
             )
 
         category = example.get("expected_category")
@@ -47,6 +50,33 @@ def load_dataset():
             raise ValueError(
                 f"Clear example {example['id']} must not have a category."
             )
+
+        expected_status = example.get("expected_resolution_status")
+
+        if expected_status is not None:
+            if expected_status not in RESOLUTION_STATUSES:
+                raise ValueError(
+                    f"Invalid resolution status in {example['id']}"
+                )
+
+            if category != "referential":
+                raise ValueError(
+                    f"Context-resolution example {example['id']} "
+                    "must have referential category."
+                )
+
+            if expected_status == "resolved":
+                if not example.get("expected_reference"):
+                    raise ValueError(
+                        f"Resolved example {example['id']} "
+                        "must specify expected_reference."
+                    )
+
+            elif example.get("expected_reference") is not None:
+                raise ValueError(
+                    f"Unresolved example {example['id']} "
+                    "must not specify expected_reference."
+                )
 
     return dataset
 
@@ -92,6 +122,9 @@ def evaluate():
         for category in CATEGORIES
     }
 
+    resolution_total = 0
+    resolution_correct = 0
+
     print("\nCLEARSENSE AI - EVALUATION REPORT")
     print("=" * 60)
 
@@ -100,7 +133,7 @@ def evaluate():
             "/analyze",
             json={
                 "sentence": example["sentence"],
-                "context": example.get("context", [])
+                "context": example["context"]
             }
         )
 
@@ -130,14 +163,47 @@ def evaluate():
             )
 
         print(f"\n[{example['id']}] {example['sentence']}")
-        print(f"Expected: {expected} | Predicted: {predicted}")
+        print(f"Expected ambiguity: {expected} | Predicted: {predicted}")
 
         if expected_category:
             print(f"Expected category: {expected_category}")
             print(f"Detected categories: {sorted(detected_categories)}")
 
+        expected_status = example.get("expected_resolution_status")
+
+        if expected_status is not None:
+            resolution_total += 1
+
+            context_result = data.get("context_analysis") or {}
+            actual_status = context_result.get("status")
+            actual_reference = context_result.get("resolved_reference")
+
+            correct = actual_status == expected_status
+
+            if expected_status == "resolved":
+                correct = (
+                    correct
+                    and actual_reference == example["expected_reference"]
+                )
+
+            if correct:
+                resolution_correct += 1
+
+            print(
+                f"Expected resolution: {expected_status} "
+                f"| Actual: {actual_status}"
+            )
+
+            if expected_status == "resolved":
+                print(
+                    f"Expected reference: {example['expected_reference']} "
+                    f"| Actual: {actual_reference}"
+                )
+
+            print(f"Resolution result: {'PASS' if correct else 'FAIL'}")
+
     print("\n" + "=" * 60)
-    print("OVERALL METRICS")
+    print("OVERALL AMBIGUITY DETECTION")
     print("=" * 60)
 
     overall_metrics = calculate_metrics(
@@ -151,7 +217,7 @@ def evaluate():
         print(f"{name.replace('_', ' ').title():12}: {value:.4f}")
 
     print("\n" + "=" * 60)
-    print("CATEGORY-WISE METRICS")
+    print("CATEGORY-WISE DETECTION")
     print("=" * 60)
 
     for category, counts in category_counts.items():
@@ -168,6 +234,19 @@ def evaluate():
 
         for name, value in metrics.items():
             print(f"  {name.replace('_', ' ').title():12}: {value:.4f}")
+
+    print("\n" + "=" * 60)
+    print("CONTEXTUAL RESOLUTION")
+    print("=" * 60)
+
+    if resolution_total:
+        resolution_accuracy = resolution_correct / resolution_total
+
+        print(f"Resolution examples: {resolution_total}")
+        print(f"Correct outcomes:    {resolution_correct}")
+        print(f"Resolution accuracy: {resolution_accuracy:.4f}")
+    else:
+        print("No contextual resolution examples were evaluated.")
 
     print("\n" + "=" * 60)
     print(f"Total examples evaluated: {len(dataset)}")
