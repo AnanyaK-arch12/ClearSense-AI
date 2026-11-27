@@ -5,7 +5,8 @@ from pydantic import BaseModel
 
 from engine.ambiguity_detector import (
     detect_lexical_ambiguity,
-    detect_syntactic_ambiguity
+    detect_syntactic_ambiguity,
+    detect_referential_ambiguity
 )
 
 
@@ -52,14 +53,17 @@ def analyze_sentence(request: AnalyzeRequest):
 
     lexical_result = detect_lexical_ambiguity(sentence)
     syntactic_result = detect_syntactic_ambiguity(sentence)
+    referential_result = detect_referential_ambiguity(sentence)
 
     detected_ambiguities = []
 
-    if lexical_result["is_ambiguous"]:
-        detected_ambiguities.append(lexical_result)
-
-    if syntactic_result["is_ambiguous"]:
-        detected_ambiguities.append(syntactic_result)
+    for result in [
+        lexical_result,
+        syntactic_result,
+        referential_result
+    ]:
+        if result["is_ambiguous"]:
+            detected_ambiguities.append(result)
 
     return {
         "sentence": sentence,

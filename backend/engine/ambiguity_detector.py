@@ -67,3 +67,27 @@ def detect_syntactic_ambiguity(sentence: str) -> dict:
         "category": None,
         "interpretations": []
     }
+
+
+def detect_referential_ambiguity(sentence: str) -> dict:
+    normalized_sentence = sentence.lower().strip()
+
+    pattern = r"\bravi told arjun that he was selected\b"
+
+    if re.search(pattern, normalized_sentence):
+        return {
+            "is_ambiguous": True,
+            "category": "referential",
+            "ambiguous_reference": "he",
+            "possible_references": [
+                "Ravi",
+                "Arjun"
+            ]
+        }
+
+    return {
+        "is_ambiguous": False,
+        "category": None,
+        "ambiguous_reference": None,
+        "possible_references": []
+    }
