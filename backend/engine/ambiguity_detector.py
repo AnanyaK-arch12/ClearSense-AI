@@ -62,7 +62,8 @@ LEXICAL_CONTEXT = {
     "match": {
         0: {
             "team", "score", "player",
-            "game", "opponent", "tournament"
+            "game", "opponent", "tournament",
+            "draw", "league", "championship"
         },
         1: {
             "flame", "fire", "candle",

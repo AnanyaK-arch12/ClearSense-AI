@@ -75,5 +75,49 @@
     "sentence": "The sun rises in the east.",
     "context": [],
     "expected_ambiguous": false
+  },
+  {
+    "id": "LEX-08",
+    "sentence": "The crane stood near the lake.",
+    "context": [],
+    "expected_ambiguous": true,
+    "expected_category": "lexical"
+  },
+  {
+    "id": "LEX-09",
+    "sentence": "The crane lifted the steel beam.",
+    "context": [],
+    "expected_ambiguous": false
+  },
+  {
+    "id": "LEX-10",
+    "sentence": "The match ended in a draw.",
+    "context": [],
+    "expected_ambiguous": false
+  },
+  {
+    "id": "LEX-11",
+    "sentence": "She lit a match.",
+    "context": [],
+    "expected_ambiguous": false
+  },
+  {
+    "id": "LEX-12",
+    "sentence": "The light suitcase was easy to carry.",
+    "context": [],
+    "expected_ambiguous": false
+  },
+  {
+  "id": "LEX-13",
+  "sentence": "The room was filled with light.",
+  "context": [],
+  "expected_ambiguous": false
+},
+  {
+    "id": "LEX-14",
+    "sentence": "I waited near the bank.",
+    "context": [],
+    "expected_ambiguous": true,
+    "expected_category": "lexical"
   }
 ]

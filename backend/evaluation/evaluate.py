@@ -20,7 +20,35 @@ CATEGORIES = ["lexical", "syntactic", "referential"]
 
 def load_dataset():
     with DATASET_PATH.open("r", encoding="utf-8") as file:
-        return json.load(file)
+        dataset = json.load(file)
+
+    if not isinstance(dataset, list):
+        raise ValueError("Evaluation dataset must be a JSON list.")
+
+    if not dataset:
+        raise ValueError("Evaluation dataset is empty.")
+
+    for example in dataset:
+        required_fields = {"id", "sentence", "expected_ambiguous"}
+
+        if not required_fields.issubset(example):
+            raise ValueError(
+                f"Example is missing required fields: {example}"
+            )
+
+        category = example.get("expected_category")
+
+        if example["expected_ambiguous"]:
+            if category not in CATEGORIES:
+                raise ValueError(
+                    f"Invalid or missing expected_category in {example['id']}"
+                )
+        elif category is not None:
+            raise ValueError(
+                f"Clear example {example['id']} must not have a category."
+            )
+
+    return dataset
 
 
 def calculate_metrics(tp, fp, fn, tn):
@@ -64,7 +92,7 @@ def evaluate():
         for category in CATEGORIES
     }
 
-    print("\nCLEARSENSE AI — EVALUATION REPORT")
+    print("\nCLEARSENSE AI - EVALUATION REPORT")
     print("=" * 60)
 
     for example in dataset:
@@ -91,16 +119,15 @@ def evaluate():
 
         expected_category = example.get("expected_category")
 
-        if expected_category:
-            for category in CATEGORIES:
-                category_expected = category == expected_category
-                category_predicted = category in detected_categories
+        for category in CATEGORIES:
+            category_expected = category == expected_category
+            category_predicted = category in detected_categories
 
-                update_counts(
-                    category_counts[category],
-                    category_expected,
-                    category_predicted
-                )
+            update_counts(
+                category_counts[category],
+                category_expected,
+                category_predicted
+            )
 
         print(f"\n[{example['id']}] {example['sentence']}")
         print(f"Expected: {expected} | Predicted: {predicted}")
@@ -128,9 +155,6 @@ def evaluate():
     print("=" * 60)
 
     for category, counts in category_counts.items():
-        if sum(counts.values()) == 0:
-            continue
-
         metrics = calculate_metrics(
             counts["tp"],
             counts["fp"],
@@ -139,6 +163,8 @@ def evaluate():
         )
 
         print(f"\n{category.upper()}")
+        print(f"  TP: {counts['tp']} | FP: {counts['fp']}")
+        print(f"  FN: {counts['fn']} | TN: {counts['tn']}")
 
         for name, value in metrics.items():
             print(f"  {name.replace('_', ' ').title():12}: {value:.4f}")
