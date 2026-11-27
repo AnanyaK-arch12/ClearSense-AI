@@ -91,3 +91,39 @@ def test_single_candidate_does_not_trigger_ambiguity():
     )
 
     assert result["is_ambiguous"] is False
+# -----------------------------
+# Additional syntactic regression tests
+# -----------------------------
+
+def test_instrument_with_phrase_is_detected():
+    result = detect_syntactic_ambiguity(
+        "She hit the thief with a stick."
+    )
+
+    assert result["is_ambiguous"] is True
+    assert result["category"] == "syntactic"
+    assert len(result["interpretations"]) == 2
+
+
+def test_book_with_cover_is_not_ambiguous():
+    result = detect_syntactic_ambiguity(
+        "I bought a book with a blue cover."
+    )
+
+    assert result["is_ambiguous"] is False
+
+
+def test_subject_with_phrase_is_not_ambiguous():
+    result = detect_syntactic_ambiguity(
+        "The girl with the red bag smiled."
+    )
+
+    assert result["is_ambiguous"] is False
+
+
+def test_companionship_with_phrase_is_not_ambiguous():
+    result = detect_syntactic_ambiguity(
+        "He ate dinner with his family."
+    )
+
+    assert result["is_ambiguous"] is False

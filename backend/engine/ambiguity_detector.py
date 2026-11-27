@@ -179,20 +179,15 @@ def detect_syntactic_ambiguity(sentence: str) -> dict:
     nlp = get_nlp()
     doc = nlp(sentence)
 
+    # Verbs that commonly allow an instrument interpretation.
+    instrument_verbs = {
+        "hit", "strike", "cut", "open",
+        "break", "write", "draw", "attack"
+    }
+
     for token in doc:
-        # Find prepositions such as "with".
+        # Find the preposition "with".
         if token.dep_ != "prep" or token.lower_ != "with":
-            continue
-
-        # Find the noun phrase attached to the preposition.
-        attached_noun = token.head
-
-        # Check whether the noun is the direct object
-        # of a verb.
-        if attached_noun.dep_ not in ("dobj", "obj"):
-            continue
-
-        if attached_noun.head.pos_ != "VERB":
             continue
 
         # Find the object of the preposition.
@@ -204,22 +199,56 @@ def detect_syntactic_ambiguity(sentence: str) -> dict:
         if not prepositional_object:
             continue
 
-        # Extract the complete noun phrase.
         object_token = prepositional_object[0]
 
+        # Extract the complete noun phrase.
         object_phrase = doc[
             object_token.left_edge.i:
             object_token.right_edge.i + 1
         ].text
 
-        return {
-            "is_ambiguous": True,
-            "category": "syntactic",
-            "interpretations": [
-                f"The speaker used {object_phrase} to perform the action.",
-                f"The {attached_noun.text} had {object_phrase}."
+        attached_token = token.head
+
+        # Case 1: "with" attaches to the direct object.
+        # Example: I saw the man with the telescope.
+        if (
+            attached_token.dep_ in ("dobj", "obj")
+            and attached_token.head.pos_ == "VERB"
+        ):
+            return {
+                "is_ambiguous": True,
+                "category": "syntactic",
+                "interpretations": [
+                    f"The speaker used {object_phrase} to perform the action.",
+                    f"The {attached_token.text} had {object_phrase}."
+                ]
+            }
+
+        # Case 2: "with" attaches directly to a verb.
+        # Example: She hit the thief with a stick.
+        if (
+            attached_token.pos_ == "VERB"
+            and attached_token.lemma_.lower() in instrument_verbs
+        ):
+            direct_objects = [
+                child for child in attached_token.children
+                if child.dep_ in ("dobj", "obj")
+                and child.pos_ in ("NOUN", "PROPN")
             ]
-        }
+
+            if not direct_objects:
+                continue
+
+            direct_object = direct_objects[0]
+
+            return {
+                "is_ambiguous": True,
+                "category": "syntactic",
+                "interpretations": [
+                    f"The speaker used {object_phrase} to perform the action.",
+                    f"The {direct_object.text} had {object_phrase}."
+                ]
+            }
 
     return {
         "is_ambiguous": False,
@@ -283,3 +312,36 @@ def detect_referential_ambiguity(sentence: str) -> dict:
             if ambiguous_pronouns else []
         )
     }
+
+def test_instrument_with_phrase_is_detected():
+    result = detect_syntactic_ambiguity(
+        "She hit the thief with a stick."
+    )
+
+    assert result["is_ambiguous"] is True
+    assert result["category"] == "syntactic"
+    assert len(result["interpretations"]) == 2
+
+
+def test_book_with_cover_is_not_ambiguous():
+    result = detect_syntactic_ambiguity(
+        "I bought a book with a blue cover."
+    )
+
+    assert result["is_ambiguous"] is False
+
+
+def test_subject_with_phrase_is_not_ambiguous():
+    result = detect_syntactic_ambiguity(
+        "The girl with the red bag smiled."
+    )
+
+    assert result["is_ambiguous"] is False
+
+
+def test_companionship_with_phrase_is_not_ambiguous():
+    result = detect_syntactic_ambiguity(
+        "He ate dinner with his family."
+    )
+
+    assert result["is_ambiguous"] is False

@@ -120,4 +120,30 @@
     "expected_ambiguous": true,
     "expected_category": "lexical"
   }
+  ,
+{
+  "id": "SYN-02",
+  "sentence": "She hit the thief with a stick.",
+  "context": [],
+  "expected_ambiguous": true,
+  "expected_category": "syntactic"
+},
+{
+  "id": "SYN-03",
+  "sentence": "I bought a book with a blue cover.",
+  "context": [],
+  "expected_ambiguous": false
+},
+{
+  "id": "SYN-04",
+  "sentence": "The girl with the red bag smiled.",
+  "context": [],
+  "expected_ambiguous": false
+},
+{
+  "id": "SYN-05",
+  "sentence": "He ate dinner with his family.",
+  "context": [],
+  "expected_ambiguous": false
+}
 ]
