@@ -1,7 +1,7 @@
 
 import re
 
-from .nlp_pipeline import extract_reference_candidates
+from .nlp_pipeline import extract_reference_candidates, get_nlp
 
 
 LEXICAL_AMBIGUOUS_WORDS = {
@@ -28,22 +28,150 @@ LEXICAL_AMBIGUOUS_WORDS = {
 }
 
 
+# Context clues for the different meanings of each word.
+LEXICAL_CONTEXT = {
+    "bank": {
+        0: {
+            "deposit", "money", "account", "loan",
+            "cash", "withdraw", "teller"
+        },
+        1: {
+            "river", "water", "shore", "stream",
+            "lake", "flood", "current"
+        }
+    },
+    "bat": {
+        0: {
+            "fly", "wing", "cave", "nocturnal", "animal"
+        },
+        1: {
+            "baseball", "cricket", "ball",
+            "swing", "pitch", "player"
+        }
+    },
+    "crane": {
+        0: {
+            "construction", "lift", "building",
+            "machine", "load", "worker"
+        },
+        1: {
+            "bird", "wing", "nest",
+            "beak", "feather", "wildlife"
+        }
+    },
+    "match": {
+        0: {
+            "team", "score", "player",
+            "game", "opponent", "tournament"
+        },
+        1: {
+            "flame", "fire", "candle",
+            "strike", "burn", "light"
+        }
+    },
+    "light": {
+        0: {
+            "brightness", "lamp", "sun", "dark",
+            "illuminate", "glow", "turn", "switch",
+            "bulb", "electricity", "flashlight", "room"
+        },
+        1: {
+            "bag", "box", "weight",
+            "carry", "heavy", "luggage"
+        }
+    }
+}
+
+
+# Only examine grammatical forms where the intended
+# word senses in our dictionary are relevant.
+EXPECTED_POS = {
+    "bank": {"NOUN"},
+    "bat": {"NOUN"},
+    "crane": {"NOUN"},
+    "match": {"NOUN"},
+    "light": {"NOUN", "ADJ"}
+}
+
+
 def detect_lexical_ambiguity(sentence: str) -> dict:
-    words = sentence.lower().split()
+    nlp = get_nlp()
+    doc = nlp(sentence)
+
     detected_words = []
+    unresolved_count = 0
 
-    for word in words:
-        cleaned_word = word.strip(".,!?;:\"'()")
+    for index, token in enumerate(doc):
+        word = token.lemma_.lower()
 
-        if cleaned_word in LEXICAL_AMBIGUOUS_WORDS:
-            detected_words.append({
-                "word": cleaned_word,
-                "interpretations": LEXICAL_AMBIGUOUS_WORDS[cleaned_word]
-            })
+        if word not in LEXICAL_AMBIGUOUS_WORDS:
+            continue
+
+        if token.pos_ not in EXPECTED_POS[word]:
+            continue
+
+        # Examine four tokens on either side.
+        nearby_tokens = [
+            nearby_token.lemma_.lower()
+            for nearby_token in doc[
+                max(0, index - 4): min(len(doc), index + 5)
+            ]
+            if not nearby_token.is_punct
+            and nearby_token.i != index
+        ]
+
+        # Adjectival "light" describes low weight.
+        if word == "light" and token.pos_ == "ADJ":
+            selected_sense = 1
+            context_scores = [0, 1]
+
+        else:
+            scores = []
+
+            for sense_index in range(2):
+                clues = LEXICAL_CONTEXT[word][sense_index]
+
+                score = sum(
+                    1
+                    for nearby_word in nearby_tokens
+                    if nearby_word in clues
+                )
+
+                scores.append(score)
+
+            context_scores = scores
+
+            if scores[0] > scores[1]:
+                selected_sense = 0
+
+            elif scores[1] > scores[0]:
+                selected_sense = 1
+
+            else:
+                selected_sense = None
+
+        is_ambiguous = selected_sense is None
+
+        if is_ambiguous:
+            unresolved_count += 1
+
+        detected_words.append({
+            "word": token.text.lower(),
+            "interpretations": LEXICAL_AMBIGUOUS_WORDS[word],
+            "is_ambiguous": is_ambiguous,
+            "resolved_interpretation": (
+                LEXICAL_AMBIGUOUS_WORDS[word][selected_sense]
+                if selected_sense is not None else None
+            ),
+            "context_scores": {
+                "interpretation_1": context_scores[0],
+                "interpretation_2": context_scores[1]
+            }
+        })
 
     return {
-        "is_ambiguous": len(detected_words) > 0,
-        "category": "lexical" if detected_words else None,
+        "is_ambiguous": unresolved_count > 0,
+        "category": "lexical" if unresolved_count > 0 else None,
         "detected_words": detected_words
     }
 
@@ -80,15 +208,12 @@ def detect_referential_ambiguity(sentence: str) -> dict:
 
     for pronoun in pronouns:
 
-        # Only consider candidate noun phrases before the pronoun.
         possible_candidates = [
             candidate
             for candidate in candidates
             if candidate["position"] < pronoun["position"]
         ]
 
-        # Exclude candidates with a clearly incompatible
-        # grammatical number when spaCy provides evidence.
         pronoun_tag = pronoun.get("tag", "")
 
         if pronoun_tag in ("PRP", "PRP$"):
