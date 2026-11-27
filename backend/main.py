@@ -78,6 +78,7 @@ def analyze_sentence(request: AnalyzeRequest):
 
     context_result = None
     clarification_result = None
+    resolution_result = None
 
     if referential_result["is_ambiguous"]:
 
@@ -87,7 +88,16 @@ def analyze_sentence(request: AnalyzeRequest):
             referential_result["possible_references"]
         )
 
-        if context_result["status"] == "unresolved":
+        if context_result["status"] == "resolved":
+            resolution_result = {
+                "status": "resolved",
+                "resolved_reference": context_result["resolved_reference"],
+                "resolution_method": "context",
+                "confidence": context_result["confidence"],
+                "evidence": context_result["evidence"]
+            }
+
+        else:
             clarification_result = generate_clarification(
                 referential_result
             )
@@ -98,6 +108,7 @@ def analyze_sentence(request: AnalyzeRequest):
         "is_ambiguous": len(detected_ambiguities) > 0,
         "detected_ambiguities": detected_ambiguities,
         "context_analysis": context_result,
+        "resolution": resolution_result,
         "clarification": clarification_result
     }
 
