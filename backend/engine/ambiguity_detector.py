@@ -1,6 +1,4 @@
 
-import re
-
 from .nlp_pipeline import extract_reference_candidates, get_nlp
 
 
@@ -178,17 +176,48 @@ def detect_lexical_ambiguity(sentence: str) -> dict:
 
 
 def detect_syntactic_ambiguity(sentence: str) -> dict:
-    normalized_sentence = sentence.lower().strip()
+    nlp = get_nlp()
+    doc = nlp(sentence)
 
-    pattern = r"\bi saw the man with the telescope\b"
+    for token in doc:
+        # Find prepositions such as "with".
+        if token.dep_ != "prep" or token.lower_ != "with":
+            continue
 
-    if re.search(pattern, normalized_sentence):
+        # Find the noun phrase attached to the preposition.
+        attached_noun = token.head
+
+        # Check whether the noun is the direct object
+        # of a verb.
+        if attached_noun.dep_ not in ("dobj", "obj"):
+            continue
+
+        if attached_noun.head.pos_ != "VERB":
+            continue
+
+        # Find the object of the preposition.
+        prepositional_object = [
+            child for child in token.children
+            if child.dep_ == "pobj"
+        ]
+
+        if not prepositional_object:
+            continue
+
+        # Extract the complete noun phrase.
+        object_token = prepositional_object[0]
+
+        object_phrase = doc[
+            object_token.left_edge.i:
+            object_token.right_edge.i + 1
+        ].text
+
         return {
             "is_ambiguous": True,
             "category": "syntactic",
             "interpretations": [
-                "I used a telescope to see the man.",
-                "I saw a man who had a telescope."
+                f"The speaker used {object_phrase} to perform the action.",
+                f"The {attached_noun.text} had {object_phrase}."
             ]
         }
 
