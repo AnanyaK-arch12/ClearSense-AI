@@ -1,3 +1,4 @@
+
 from fastapi.testclient import TestClient
 
 from main import app
@@ -81,7 +82,7 @@ def test_resolve_uses_user_selection():
 
     assert data["resolution"]["status"] == "resolved"
     assert data["resolution"]["resolved_reference"] == "Ravi"
-    assert data["resolution"]["resolution_method"] == "user_clarification"
+    assert data["resolution"]["resolution_method"] == "explicit_user_selection"
 
 
 def test_analyze_does_not_resolve_conflicting_context():
@@ -129,6 +130,7 @@ def test_analyze_resolves_when_only_one_candidate_has_evidence():
     assert data["resolution"]["resolved_reference"] == "Arjun"
     assert data["clarification"] is None
 
+
 def test_analyze_recognizes_alternative_exclusive_evidence():
     expressions = [
         "Arjun alone applied for the position.",
@@ -174,3 +176,78 @@ def test_analyze_detects_conflict_with_alternative_evidence():
         data["context_analysis"]["conflicting_references"]
     ) == {"Ravi", "Arjun"}
     assert data["clarification"]["requires_clarification"] is True
+
+
+def test_analyze_resolves_selection_email_context():
+    response = client.post(
+        "/analyze",
+        json={
+            "sentence": "Ravi told Arjun that he was selected.",
+            "context": [
+                "Arjun received the selection email."
+            ]
+        }
+    )
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert data["is_ambiguous"] is True
+
+    assert data["context_analysis"]["status"] == "resolved"
+    assert (
+        data["context_analysis"]["resolved_reference"]
+        == "Arjun"
+    )
+
+    assert data["resolution"]["status"] == "resolved"
+    assert data["resolution"]["resolved_reference"] == "Arjun"
+    assert data["resolution"]["resolution_method"] == "context"
+
+    assert data["clarification"] is None
+
+    assert any(
+        item["reference"] == "Arjun"
+        and item["evidence"] == "arjun received the selection email"
+        for item in data["context_analysis"]["evidence"]
+    )
+
+
+# Whitespace-only input validation tests
+
+
+def test_analyze_rejects_whitespace_only_sentence():
+    response = client.post(
+        "/analyze",
+        json={
+            "sentence": "   ",
+            "context": []
+        }
+    )
+
+    assert response.status_code == 422
+
+
+def test_resolve_rejects_whitespace_only_sentence():
+    response = client.post(
+        "/resolve",
+        json={
+            "sentence": "   ",
+            "selected_reference": "Ravi"
+        }
+    )
+
+    assert response.status_code == 422
+
+
+def test_interact_rejects_whitespace_only_sentence():
+    response = client.post(
+        "/interact",
+        json={
+            "sentence": "   ",
+            "human_response": "Ravi"
+        }
+    )
+
+    assert response.status_code == 422

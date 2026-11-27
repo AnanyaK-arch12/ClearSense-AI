@@ -26,7 +26,6 @@ LEXICAL_AMBIGUOUS_WORDS = {
 }
 
 
-# Context clues for the different meanings of each word.
 LEXICAL_CONTEXT = {
     "bank": {
         0: {
@@ -82,8 +81,6 @@ LEXICAL_CONTEXT = {
 }
 
 
-# Only examine grammatical forms where the intended
-# word senses in our dictionary are relevant.
 EXPECTED_POS = {
     "bank": {"NOUN"},
     "bat": {"NOUN"},
@@ -109,7 +106,6 @@ def detect_lexical_ambiguity(sentence: str) -> dict:
         if token.pos_ not in EXPECTED_POS[word]:
             continue
 
-        # Examine four tokens on either side.
         nearby_tokens = [
             nearby_token.lemma_.lower()
             for nearby_token in doc[
@@ -119,7 +115,6 @@ def detect_lexical_ambiguity(sentence: str) -> dict:
             and nearby_token.i != index
         ]
 
-        # Adjectival "light" describes low weight.
         if word == "light" and token.pos_ == "ADJ":
             selected_sense = 1
             context_scores = [0, 1]
@@ -142,10 +137,8 @@ def detect_lexical_ambiguity(sentence: str) -> dict:
 
             if scores[0] > scores[1]:
                 selected_sense = 0
-
             elif scores[1] > scores[0]:
                 selected_sense = 1
-
             else:
                 selected_sense = None
 
@@ -179,18 +172,76 @@ def detect_syntactic_ambiguity(sentence: str) -> dict:
     nlp = get_nlp()
     doc = nlp(sentence)
 
-    # Verbs that commonly allow an instrument interpretation.
+    # Pattern 1: Adjective + infinitive construction.
+    # Example: The chicken is ready to eat.
+
+    edible_subjects = {
+        "chicken",
+        "fish",
+        "turkey",
+        "duck",
+        "rabbit",
+        "lamb"
+    }
+
+    for token in doc:
+        if token.pos_ != "ADJ":
+            continue
+
+        if token.lemma_.lower() != "ready":
+            continue
+
+        subject = next(
+            (
+                child for child in token.head.children
+                if child.dep_ in ("nsubj", "nsubjpass")
+            ),
+            None
+        )
+
+        infinitive = next(
+            (
+                child for child in token.children
+                if child.pos_ == "VERB"
+                and child.dep_ in ("xcomp", "ccomp")
+            ),
+            None
+        )
+
+        if subject is None or infinitive is None:
+            continue
+
+        if subject.lemma_.lower() not in edible_subjects:
+            continue
+
+        if infinitive.lemma_.lower() != "eat":
+            continue
+
+        subject_phrase = doc[
+            subject.left_edge.i:subject.right_edge.i + 1
+        ].text
+
+        return {
+            "is_ambiguous": True,
+            "category": "syntactic",
+            "interpretations": [
+                f"{subject_phrase.capitalize()} is ready to eat something.",
+                f"{subject_phrase.capitalize()} is ready to be eaten."
+            ]
+        }
+
+    # Pattern 2: Instrument or noun-attachment ambiguity.
+
     instrument_verbs = {
         "hit", "strike", "cut", "open",
         "break", "write", "draw", "attack"
     }
 
     for token in doc:
-        # Find the preposition "with".
+
         if token.dep_ != "prep" or token.lower_ != "with":
             continue
 
-        # Find the object of the preposition.
         prepositional_object = [
             child for child in token.children
             if child.dep_ == "pobj"
@@ -201,7 +252,6 @@ def detect_syntactic_ambiguity(sentence: str) -> dict:
 
         object_token = prepositional_object[0]
 
-        # Extract the complete noun phrase.
         object_phrase = doc[
             object_token.left_edge.i:
             object_token.right_edge.i + 1
@@ -209,8 +259,6 @@ def detect_syntactic_ambiguity(sentence: str) -> dict:
 
         attached_token = token.head
 
-        # Case 1: "with" attaches to the direct object.
-        # Example: I saw the man with the telescope.
         if (
             attached_token.dep_ in ("dobj", "obj")
             and attached_token.head.pos_ == "VERB"
@@ -224,8 +272,6 @@ def detect_syntactic_ambiguity(sentence: str) -> dict:
                 ]
             }
 
-        # Case 2: "with" attaches directly to a verb.
-        # Example: She hit the thief with a stick.
         if (
             attached_token.pos_ == "VERB"
             and attached_token.lemma_.lower() in instrument_verbs
@@ -265,7 +311,6 @@ def detect_referential_ambiguity(sentence: str) -> dict:
 
     doc = get_nlp()(sentence)
 
-    # Map each extracted noun candidate to its spaCy token.
     candidate_by_position = {
         candidate["position"]: candidate
         for candidate in candidates
@@ -276,7 +321,6 @@ def detect_referential_ambiguity(sentence: str) -> dict:
     for pronoun in pronouns:
         pronoun_position = pronoun["position"]
 
-        # Only consider noun candidates appearing before the pronoun.
         possible_candidates = [
             candidate
             for candidate in candidates
@@ -288,8 +332,6 @@ def detect_referential_ambiguity(sentence: str) -> dict:
 
         pronoun_lemma = pronoun.get("lemma", "").lower()
 
-        # Handle plural/group references such as:
-        # "Ravi and Arjun said they were selected."
         if pronoun_lemma == "they":
 
             possible_positions = {
@@ -299,7 +341,6 @@ def detect_referential_ambiguity(sentence: str) -> dict:
 
             coordinated_groups = {}
 
-            # Find coordinated noun candidates.
             for candidate in possible_candidates:
                 token = doc[candidate["position"]]
 
@@ -318,7 +359,6 @@ def detect_referential_ambiguity(sentence: str) -> dict:
             group_references = []
             grouped_positions = set()
 
-            # Combine the head noun and its coordinated members.
             for head_position, members in coordinated_groups.items():
                 head_candidate = candidate_by_position.get(
                     head_position
@@ -342,7 +382,6 @@ def detect_referential_ambiguity(sentence: str) -> dict:
                     "position": head_position
                 })
 
-            # Also consider individual plural noun candidates.
             plural_candidates = []
 
             for candidate in possible_candidates:
@@ -361,8 +400,6 @@ def detect_referential_ambiguity(sentence: str) -> dict:
             )
 
         else:
-            # For other pronouns, retain preceding noun candidates.
-            # We do not infer gender from a person's name.
             compatible_candidates = possible_candidates
 
         possible_references = [
@@ -370,8 +407,6 @@ def detect_referential_ambiguity(sentence: str) -> dict:
             for candidate in compatible_candidates
         ]
 
-        # Two or more possible antecedents indicate unresolved
-        # referential ambiguity under this detector's rules.
         if len(possible_references) >= 2:
             ambiguous_pronouns.append({
                 "reference": pronoun["text"],

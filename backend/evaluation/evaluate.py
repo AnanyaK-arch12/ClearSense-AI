@@ -1,4 +1,5 @@
 
+import argparse
 import json
 import sys
 from pathlib import Path
@@ -11,7 +12,12 @@ if str(BACKEND_DIR) not in sys.path:
 from fastapi.testclient import TestClient
 from main import app
 
-DATASET_PATH = Path(__file__).with_name("dataset.json")
+
+# Default evaluation dataset.
+# The expanded dataset is used by default.
+# DATASET_PATH remains configurable for tests.
+DATASET_PATH = Path(__file__).with_name("dataset_expanded.json")
+DEFAULT_DATASET_PATH = DATASET_PATH
 
 client = TestClient(app)
 
@@ -19,12 +25,20 @@ CATEGORIES = ["lexical", "syntactic", "referential"]
 RESOLUTION_STATUSES = {"resolved", "unresolved"}
 
 
-def load_dataset():
+def load_dataset(dataset_path=None):
     """
     Load and validate the evaluation dataset.
+
+    If no path is provided, use DATASET_PATH.
+    This also supports tests that temporarily replace DATASET_PATH.
     """
 
-    with DATASET_PATH.open("r", encoding="utf-8") as file:
+    if dataset_path is None:
+        dataset_path = DATASET_PATH
+
+    dataset_path = Path(dataset_path)
+
+    with dataset_path.open("r", encoding="utf-8") as file:
         dataset = json.load(file)
 
     if not isinstance(dataset, list) or not dataset:
@@ -114,7 +128,10 @@ def load_dataset():
 
         if expected_status is not None:
 
-            if expected_status not in RESOLUTION_STATUSES:
+            if (
+                not isinstance(expected_status, str)
+                or expected_status not in RESOLUTION_STATUSES
+            ):
                 raise ValueError(
                     f"Invalid resolution status in {example_id}"
                 )
@@ -193,12 +210,17 @@ def update_counts(counts, expected, predicted):
         counts["tn"] += 1
 
 
-def evaluate():
+def evaluate(dataset_path=None):
     """
     Run the ClearSense AI evaluation pipeline.
     """
 
-    dataset = load_dataset()
+    if dataset_path is None:
+        dataset_path = DATASET_PATH
+
+    dataset_path = Path(dataset_path)
+
+    dataset = load_dataset(dataset_path)
 
     overall = {
         "tp": 0,
@@ -222,6 +244,8 @@ def evaluate():
 
     print("\nCLEARSENSE AI - EVALUATION REPORT")
     print("=" * 60)
+    print(f"Dataset: {dataset_path.name}")
+    print(f"Total examples: {len(dataset)}")
 
     for example in dataset:
 
@@ -403,4 +427,23 @@ def evaluate():
 
 
 if __name__ == "__main__":
-    evaluate()
+
+    parser = argparse.ArgumentParser(
+        description="Evaluate ClearSense AI using a JSON dataset."
+    )
+
+    parser.add_argument(
+        "--dataset",
+        type=Path,
+        default=DEFAULT_DATASET_PATH,
+        help="Path to the evaluation JSON dataset."
+    )
+
+    args = parser.parse_args()
+
+    dataset_path = args.dataset.resolve()
+
+    if not dataset_path.is_file():
+        parser.error(f"Dataset file not found: {dataset_path}")
+
+    evaluate(dataset_path)

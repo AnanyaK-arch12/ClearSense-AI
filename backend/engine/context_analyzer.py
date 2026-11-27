@@ -10,7 +10,6 @@ def analyze_referential_context(
     """
     Analyse contextual evidence for possible pronoun references.
 
-    Supports multiple linguistic expressions of contextual evidence.
     Resolves only when exactly one candidate has supporting evidence.
     """
 
@@ -40,7 +39,6 @@ def analyze_referential_context(
         " ".join(context).lower()
     )
 
-    # Exclusive evidence explicitly distinguishes one candidate.
     exclusive_patterns = [
         "only {person} applied",
         "{person} alone applied",
@@ -56,8 +54,6 @@ def analyze_referential_context(
         "{person} was the only one who applied"
     ]
 
-    # Supporting evidence indicates an event or role associated
-    # with a candidate, but does not explicitly exclude others.
     supporting_patterns = [
         "{person} was the candidate",
         "{person} received the offer",
@@ -68,7 +64,16 @@ def analyze_referential_context(
         "only {person} was interviewed",
         "only {person} was selected",
         "the offer was given to {person}",
-        "the position was offered to {person}"
+        "the position was offered to {person}",
+
+        # Selection-related contextual evidence
+        "{person} received the selection email",
+        "{person} got the selection email",
+        "the selection email was sent to {person}",
+        "{person} was sent the selection email",
+        "{person} was notified of the selection",
+        "{person} was informed about the selection",
+        "{person} received the selection notification"
     ]
 
     evidence_found = []
@@ -89,7 +94,6 @@ def analyze_referential_context(
                     person=normalized_person
                 )
 
-                # Match complete phrases, not partial words.
                 evidence_pattern = (
                     r"(?<!\w)"
                     + re.escape(evidence_text)
@@ -108,7 +112,6 @@ def analyze_referential_context(
         if person_has_evidence:
             supported_references.append(person)
 
-    # Multiple supported candidates mean conflicting evidence.
     if len(supported_references) > 1:
         return {
             "status": "unresolved",
@@ -122,7 +125,6 @@ def analyze_referential_context(
             )
         }
 
-    # Exactly one candidate has supporting evidence.
     if len(supported_references) == 1:
         resolved_person = supported_references[0]
 

@@ -49,6 +49,7 @@ interface AnalyzeResponse {
     question: string | null
     options: string[]
     ambiguity_category: string | null
+    explanation?: string | null
   } | null
 }
 
@@ -64,18 +65,75 @@ interface ResolveResponse {
   }
 }
 
+interface ConversationMessage {
+  role: 'agent' | 'human'
+  content: string
+}
+
+interface InteractionResponse {
+  status: string
+  turn_count: number
+  resolved_reference: string | null
+  interpretation?: {
+    status: string
+    resolved_reference: string | null
+    interpretation?: string
+    resolution_method?: string
+  }
+  reasoning?: string
+  conversation_history: ConversationMessage[]
+  next_question?: string | null
+  options?: string[]
+  message?: string
+}
+
 function App() {
   const [sentence, setSentence] = useState('')
   const [context, setContext] = useState('')
   const [result, setResult] = useState<AnalyzeResponse | null>(null)
   const [resolution, setResolution] = useState<ResolveResponse | null>(null)
+
   const [selectedReference, setSelectedReference] = useState('')
+
   const [loading, setLoading] = useState(false)
   const [resolving, setResolving] = useState(false)
   const [error, setError] = useState('')
 
+  // Human-Agent Interaction state
+  const [interactionResponse, setInteractionResponse] = useState('')
+  const [interactionHistory, setInteractionHistory] = useState<
+    ConversationMessage[]
+  >([])
+  const [interactionTurn, setInteractionTurn] = useState(0)
+  const [interactionStatus, setInteractionStatus] = useState('')
+  const [interactionQuestion, setInteractionQuestion] = useState('')
+  const [interactionOptions, setInteractionOptions] = useState<string[]>([])
+  const [interactionResolvedReference, setInteractionResolvedReference] =
+    useState<string | null>(null)
+  const [interactionResolutionMethod, setInteractionResolutionMethod] =
+    useState<string | null>(null)
+  const [interactionReasoning, setInteractionReasoning] = useState('')
+  const [interacting, setInteracting] = useState(false)
+
+  function resetInteraction() {
+    setInteractionResponse('')
+    setInteractionHistory([])
+    setInteractionTurn(0)
+    setInteractionStatus('')
+    setInteractionQuestion('')
+    setInteractionOptions([])
+    setInteractionResolvedReference(null)
+    setInteractionResolutionMethod(null)
+    setInteractionReasoning('')
+  }
+
   async function analyzeSentence() {
     if (!sentence.trim()) {
+      // Clear previous results so invalid input cannot display stale analysis.
+      setResult(null)
+      setResolution(null)
+      setSelectedReference('')
+      resetInteraction()
       setError('Please enter a sentence to analyze.')
       return
     }
@@ -85,6 +143,7 @@ function App() {
     setResult(null)
     setResolution(null)
     setSelectedReference('')
+    resetInteraction()
 
     try {
       const response = await fetch(`${API_BASE}/analyze`, {
@@ -105,6 +164,22 @@ function App() {
 
       const data: AnalyzeResponse = await response.json()
       setResult(data)
+
+      // Initialize the agent's first clarification message.
+      if (data.clarification?.requires_clarification) {
+        const initialQuestion = data.clarification.question || ''
+
+        setInteractionQuestion(initialQuestion)
+        setInteractionOptions(data.clarification.options)
+        setInteractionStatus('awaiting_response')
+
+        setInteractionHistory([
+          {
+            role: 'agent',
+            content: initialQuestion,
+          },
+        ])
+      }
     } catch (err) {
       setError(
         err instanceof Error
@@ -152,6 +227,75 @@ function App() {
     }
   }
 
+  async function submitHumanResponse() {
+    if (!interactionResponse.trim()) {
+      setError('Please enter your response before continuing.')
+      return
+    }
+
+    if (!result?.sentence) {
+      setError('Analyze a sentence before starting the interaction.')
+      return
+    }
+
+    setInteracting(true)
+    setError('')
+
+    try {
+      const response = await fetch(`${API_BASE}/interact`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          sentence: result.sentence,
+          human_response: interactionResponse.trim(),
+          conversation_history: interactionHistory,
+          turn_count: interactionTurn,
+        }),
+      })
+
+      if (!response.ok) {
+        throw new Error(`Interaction failed (${response.status}).`)
+      }
+
+      const data: InteractionResponse = await response.json()
+
+      setInteractionTurn(data.turn_count)
+      setInteractionResponse('')
+      setInteractionReasoning(data.reasoning || '')
+
+      setInteractionStatus(data.status)
+
+      if (data.next_question) {
+        setInteractionQuestion(data.next_question)
+      }
+
+      if (data.options) {
+        setInteractionOptions(data.options)
+      }
+
+      if (data.status === 'resolved') {
+        setInteractionResolvedReference(data.resolved_reference)
+        setInteractionResolutionMethod(
+          data.interpretation?.resolution_method || null,
+        )
+        setResolution(null)
+      } else if (data.status === 'max_turns_reached') {
+        setInteractionResolvedReference(null)
+        setInteractionResolutionMethod(null)
+      }
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Something went wrong during the conversation.',
+      )
+    } finally {
+      setInteracting(false)
+    }
+  }
+
   function loadExample(example: string) {
     setSentence(example)
     setContext('')
@@ -159,6 +303,7 @@ function App() {
     setResolution(null)
     setSelectedReference('')
     setError('')
+    resetInteraction()
   }
 
   return (
@@ -222,7 +367,9 @@ function App() {
         <textarea
           id="context"
           className="context-input"
-          placeholder={'Add relevant context, one statement per line.\nExample: Only Arjun applied for the position.'}
+          placeholder={
+            'Add relevant context, one statement per line.\nExample: Only Arjun applied for the position.'
+          }
           value={context}
           onChange={(event) => setContext(event.target.value)}
           rows={2}
@@ -231,11 +378,19 @@ function App() {
         <div className="examples">
           <span>TRY AN EXAMPLE</span>
 
-          <button onClick={() => loadExample('Ravi told Arjun that he was selected.')}>
+          <button
+            onClick={() =>
+              loadExample('Ravi told Arjun that he was selected.')
+            }
+          >
             Referential
           </button>
 
-          <button onClick={() => loadExample('I saw the man with the telescope.')}>
+          <button
+            onClick={() =>
+              loadExample('I saw the man with the telescope.')
+            }
+          >
             Syntactic
           </button>
 
@@ -409,45 +564,250 @@ function App() {
             </div>
           )}
 
-          {/* IntentLock clarification */}
+          {/* Human-Agent Interaction */}
           {result.clarification?.requires_clarification && (
             <div className="clarification-card">
-              <div className="step-label">03 / INTENTLOCK</div>
+              <div className="step-label">
+                03 / INTENTLOCK — HUMAN-AGENT INTERACTION
+              </div>
 
               <h2>Let's clarify the intended meaning.</h2>
 
-              <p>{result.clarification.question}</p>
+              <p>
+                {result.clarification.explanation ||
+                  'The system identified multiple possible references and needs your input.'}
+              </p>
 
-              <div className="choice-list">
-                {result.clarification.options.map((option) => (
-                  <button
-                    className={`choice-button ${
-                      selectedReference === option ? 'selected' : ''
-                    }`}
-                    key={option}
-                    onClick={() => {
-                      setSelectedReference(option)
-                      setResolution(null)
-                      setError('')
-                    }}
-                  >
-                    <span>{option}</span>
-
-                    <span>
-                      {selectedReference === option ? '✓' : '○'}
-                    </span>
-                  </button>
-                ))}
+              <div className="result-card">
+                <div className="result-card-title">AGENT QUESTION</div>
+                <p>{interactionQuestion}</p>
               </div>
 
-              <button
-                className="analyze-button resolve-button"
-                onClick={resolveAmbiguity}
-                disabled={resolving || !selectedReference}
-              >
-                {resolving ? 'Resolving...' : 'Confirm interpretation'}
-                <span>→</span>
-              </button>
+              {/* Conversation history */}
+              <div className="interpretation-group">
+                <h3>Conversation history</h3>
+
+                <div
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '12px',
+                    marginTop: '12px',
+                  }}
+                >
+                  {interactionHistory.map((message, index) => (
+                    <div
+                      key={`${message.role}-${index}`}
+                      className="result-card"
+                      style={{
+                        borderLeft:
+                          message.role === 'agent'
+                            ? '3px solid #7c8cff'
+                            : '3px solid #36a987',
+                      }}
+                    >
+                      <div className="result-card-title">
+                        {message.role === 'agent'
+                          ? 'CLEARSENSE AI'
+                          : 'YOUR RESPONSE'}
+                      </div>
+                      <p>{message.content}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Candidate suggestions */}
+              {interactionOptions.length > 0 &&
+                interactionStatus !== 'resolved' && (
+                  <div className="interpretation-group">
+                    <h3>Available references</h3>
+
+                    <div className="choice-list">
+                      {interactionOptions.map((option) => (
+                        <button
+                          type="button"
+                          className="choice-button"
+                          key={option}
+                          onClick={() => setInteractionResponse(option)}
+                          disabled={
+                            interacting ||
+                            interactionStatus === 'max_turns_reached'
+                          }
+                        >
+                          <span>{option}</span>
+                          <span>
+                            {interactionResponse.trim().toLowerCase() ===
+                            option.toLowerCase()
+                              ? '✓'
+                              : '○'}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+              {/* Human response input */}
+              {interactionStatus !== 'resolved' &&
+                interactionStatus !== 'max_turns_reached' && (
+                  <div className="interpretation-group">
+                    <label className="field-label" htmlFor="human-response">
+                      YOUR RESPONSE
+                    </label>
+
+                    <textarea
+                      id="human-response"
+                      className="context-input"
+                      placeholder="Explain who you think the reference refers to..."
+                      value={interactionResponse}
+                      onChange={(event) =>
+                        setInteractionResponse(event.target.value)
+                      }
+                      rows={3}
+                      disabled={interacting}
+                    />
+
+                    <button
+                      className="analyze-button resolve-button"
+                      onClick={submitHumanResponse}
+                      disabled={interacting || !interactionResponse.trim()}
+                    >
+                      {interacting ? 'Processing response...' : 'Send response'}
+                      <span>→</span>
+                    </button>
+                  </div>
+                )}
+
+              {/* Agent reasoning */}
+              {interactionReasoning && (
+                <div className="result-card">
+                  <div className="result-card-title">
+                    AGENT REASONING
+                  </div>
+                  <p>{interactionReasoning}</p>
+                </div>
+              )}
+
+              {/* Final successful interaction */}
+              {interactionStatus === 'resolved' &&
+                interactionResolvedReference && (
+                  <div className="result-card resolution-card">
+                    <div className="step-label">04 / HAI RESOLUTION</div>
+
+                    <h2>Interpretation confirmed</h2>
+
+                    <p>
+                      The human response identified the intended reference.
+                    </p>
+
+                    <div className="resolved-text">
+                      Resolved reference:{' '}
+                      <strong>{interactionResolvedReference}</strong>
+                    </div>
+
+                    <p>
+                      Resolution method:{' '}
+                      <strong>
+                        {interactionResolutionMethod || 'Not specified'}
+                      </strong>
+                    </p>
+                  </div>
+                )}
+
+              {/* Maximum clarification reached */}
+              {interactionStatus === 'max_turns_reached' && (
+                <div className="result-card">
+                  <div className="step-label">
+                    CLARIFICATION LIMIT REACHED
+                  </div>
+
+                  <h3>Explicit selection required</h3>
+
+                  <p>
+                    The agent could not confidently identify the intended
+                    reference after three interaction turns. No automatic
+                    guess has been made.
+                  </p>
+
+                  <p>Select a reference below to resolve explicitly.</p>
+
+                  <div className="choice-list">
+                    {interactionOptions.map((option) => (
+                      <button
+                        className={`choice-button ${
+                          selectedReference === option ? 'selected' : ''
+                        }`}
+                        key={option}
+                        onClick={() => {
+                          setSelectedReference(option)
+                          setError('')
+                        }}
+                      >
+                        <span>{option}</span>
+                        <span>
+                          {selectedReference === option ? '✓' : '○'}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+
+                  <button
+                    className="analyze-button resolve-button"
+                    onClick={resolveAmbiguity}
+                    disabled={resolving || !selectedReference}
+                  >
+                    {resolving
+                      ? 'Resolving...'
+                      : 'Confirm explicit selection'}
+                    <span>→</span>
+                  </button>
+                </div>
+              )}
+
+              {/* Legacy direct-selection fallback */}
+              {interactionStatus === 'awaiting_response' && (
+                <div className="result-card">
+                  <div className="result-card-title">
+                    DIRECT SELECTION
+                  </div>
+
+                  <p>
+                    Prefer not to type a response? You can also confirm an
+                    interpretation directly.
+                  </p>
+
+                  <div className="choice-list">
+                    {result.clarification.options.map((option) => (
+                      <button
+                        className={`choice-button ${
+                          selectedReference === option ? 'selected' : ''
+                        }`}
+                        key={option}
+                        onClick={() => {
+                          setSelectedReference(option)
+                          setResolution(null)
+                          setError('')
+                        }}
+                      >
+                        <span>{option}</span>
+                        <span>
+                          {selectedReference === option ? '✓' : '○'}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+
+                  <button
+                    className="analyze-button resolve-button"
+                    onClick={resolveAmbiguity}
+                    disabled={resolving || !selectedReference}
+                  >
+                    {resolving ? 'Resolving...' : 'Confirm interpretation'}
+                    <span>→</span>
+                  </button>
+                </div>
+              )}
             </div>
           )}
 

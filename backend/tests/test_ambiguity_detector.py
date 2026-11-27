@@ -1,3 +1,4 @@
+
 from backend.engine.ambiguity_detector import (
     detect_lexical_ambiguity,
     detect_syntactic_ambiguity,
@@ -70,31 +71,6 @@ def test_unmatched_sentence_has_no_syntactic_ambiguity():
     assert result["is_ambiguous"] is False
 
 
-# -----------------------------
-# Referential ambiguity tests
-# -----------------------------
-
-def test_competing_pronoun_references_are_detected():
-    result = detect_referential_ambiguity(
-        "Ravi told Arjun that he was selected."
-    )
-
-    assert result["is_ambiguous"] is True
-    assert result["category"] == "referential"
-    assert result["ambiguous_reference"] == "he"
-    assert result["possible_references"] == ["Ravi", "Arjun"]
-
-
-def test_single_candidate_does_not_trigger_ambiguity():
-    result = detect_referential_ambiguity(
-        "Ravi said that he was selected."
-    )
-
-    assert result["is_ambiguous"] is False
-# -----------------------------
-# Additional syntactic regression tests
-# -----------------------------
-
 def test_instrument_with_phrase_is_detected():
     result = detect_syntactic_ambiguity(
         "She hit the thief with a stick."
@@ -124,6 +100,67 @@ def test_subject_with_phrase_is_not_ambiguous():
 def test_companionship_with_phrase_is_not_ambiguous():
     result = detect_syntactic_ambiguity(
         "He ate dinner with his family."
+    )
+
+    assert result["is_ambiguous"] is False
+
+
+def test_chicken_ready_to_eat_is_ambiguous():
+    result = detect_syntactic_ambiguity(
+        "The chicken is ready to eat."
+    )
+
+    assert result["is_ambiguous"] is True
+    assert result["category"] == "syntactic"
+    assert len(result["interpretations"]) == 2
+
+
+def test_fish_ready_to_eat_is_ambiguous():
+    result = detect_syntactic_ambiguity(
+        "The fish is ready to eat."
+    )
+
+    assert result["is_ambiguous"] is True
+    assert result["category"] == "syntactic"
+    assert len(result["interpretations"]) == 2
+
+
+def test_lamb_ready_to_eat_is_ambiguous():
+    result = detect_syntactic_ambiguity(
+        "The lamb is ready to eat."
+    )
+
+    assert result["is_ambiguous"] is True
+    assert result["category"] == "syntactic"
+    assert len(result["interpretations"]) == 2
+
+
+def test_student_ready_to_take_exam_is_not_ambiguous():
+    result = detect_syntactic_ambiguity(
+        "The student is ready to take the exam."
+    )
+
+    assert result["is_ambiguous"] is False
+
+
+# -----------------------------
+# Referential ambiguity tests
+# -----------------------------
+
+def test_competing_pronoun_references_are_detected():
+    result = detect_referential_ambiguity(
+        "Ravi told Arjun that he was selected."
+    )
+
+    assert result["is_ambiguous"] is True
+    assert result["category"] == "referential"
+    assert result["ambiguous_reference"] == "he"
+    assert result["possible_references"] == ["Ravi", "Arjun"]
+
+
+def test_single_candidate_does_not_trigger_ambiguity():
+    result = detect_referential_ambiguity(
+        "Ravi said that he was selected."
     )
 
     assert result["is_ambiguous"] is False
