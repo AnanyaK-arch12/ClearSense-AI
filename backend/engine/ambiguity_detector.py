@@ -263,25 +263,106 @@ def detect_referential_ambiguity(sentence: str) -> dict:
     candidates = extracted["candidate_references"]
     pronouns = extracted["pronouns"]
 
+    doc = get_nlp()(sentence)
+
+    # Map each extracted noun candidate to its spaCy token.
+    candidate_by_position = {
+        candidate["position"]: candidate
+        for candidate in candidates
+    }
+
     ambiguous_pronouns = []
 
     for pronoun in pronouns:
+        pronoun_position = pronoun["position"]
 
+        # Only consider noun candidates appearing before the pronoun.
         possible_candidates = [
             candidate
             for candidate in candidates
-            if candidate["position"] < pronoun["position"]
+            if candidate["position"] < pronoun_position
         ]
 
-        pronoun_tag = pronoun.get("tag", "")
+        if not possible_candidates:
+            continue
 
-        if pronoun_tag in ("PRP", "PRP$"):
-            compatible_candidates = [
-                candidate
+        pronoun_lemma = pronoun.get("lemma", "").lower()
+
+        # Handle plural/group references such as:
+        # "Ravi and Arjun said they were selected."
+        if pronoun_lemma == "they":
+
+            possible_positions = {
+                candidate["position"]
                 for candidate in possible_candidates
-                if candidate["root"] != "they"
-            ]
+            }
+
+            coordinated_groups = {}
+
+            # Find coordinated noun candidates.
+            for candidate in possible_candidates:
+                token = doc[candidate["position"]]
+
+                if token.dep_ != "conj":
+                    continue
+
+                head_position = token.head.i
+
+                if head_position not in possible_positions:
+                    continue
+
+                coordinated_groups.setdefault(
+                    head_position, []
+                ).append(candidate)
+
+            group_references = []
+            grouped_positions = set()
+
+            # Combine the head noun and its coordinated members.
+            for head_position, members in coordinated_groups.items():
+                head_candidate = candidate_by_position.get(
+                    head_position
+                )
+
+                if head_candidate is None:
+                    continue
+
+                group_members = [
+                    head_candidate["text"]
+                ]
+
+                grouped_positions.add(head_position)
+
+                for member in members:
+                    group_members.append(member["text"])
+                    grouped_positions.add(member["position"])
+
+                group_references.append({
+                    "text": " and ".join(group_members),
+                    "position": head_position
+                })
+
+            # Also consider individual plural noun candidates.
+            plural_candidates = []
+
+            for candidate in possible_candidates:
+                position = candidate["position"]
+
+                if position in grouped_positions:
+                    continue
+
+                token = doc[position]
+
+                if "Plur" in token.morph.get("Number"):
+                    plural_candidates.append(candidate)
+
+            compatible_candidates = (
+                group_references + plural_candidates
+            )
+
         else:
+            # For other pronouns, retain preceding noun candidates.
+            # We do not infer gender from a person's name.
             compatible_candidates = possible_candidates
 
         possible_references = [
@@ -289,12 +370,14 @@ def detect_referential_ambiguity(sentence: str) -> dict:
             for candidate in compatible_candidates
         ]
 
+        # Two or more possible antecedents indicate unresolved
+        # referential ambiguity under this detector's rules.
         if len(possible_references) >= 2:
             ambiguous_pronouns.append({
                 "reference": pronoun["text"],
                 "possible_references": possible_references,
                 "dependency": pronoun["dependency"],
-                "position": pronoun["position"]
+                "position": pronoun_position
             })
 
     return {
@@ -312,36 +395,3 @@ def detect_referential_ambiguity(sentence: str) -> dict:
             if ambiguous_pronouns else []
         )
     }
-
-def test_instrument_with_phrase_is_detected():
-    result = detect_syntactic_ambiguity(
-        "She hit the thief with a stick."
-    )
-
-    assert result["is_ambiguous"] is True
-    assert result["category"] == "syntactic"
-    assert len(result["interpretations"]) == 2
-
-
-def test_book_with_cover_is_not_ambiguous():
-    result = detect_syntactic_ambiguity(
-        "I bought a book with a blue cover."
-    )
-
-    assert result["is_ambiguous"] is False
-
-
-def test_subject_with_phrase_is_not_ambiguous():
-    result = detect_syntactic_ambiguity(
-        "The girl with the red bag smiled."
-    )
-
-    assert result["is_ambiguous"] is False
-
-
-def test_companionship_with_phrase_is_not_ambiguous():
-    result = detect_syntactic_ambiguity(
-        "He ate dinner with his family."
-    )
-
-    assert result["is_ambiguous"] is False

@@ -127,3 +127,36 @@ def test_companionship_with_phrase_is_not_ambiguous():
     )
 
     assert result["is_ambiguous"] is False
+
+
+def test_singular_pronoun_with_two_candidates_is_ambiguous():
+    result = detect_referential_ambiguity(
+        "Ravi told Arjun that he was selected."
+    )
+
+    assert result["is_ambiguous"] is True
+    assert result["possible_references"] == ["Ravi", "Arjun"]
+
+
+def test_explicit_name_does_not_trigger_pronoun_ambiguity():
+    result = detect_referential_ambiguity(
+        "Ravi told Arjun that Arjun was selected."
+    )
+
+    assert result["is_ambiguous"] is False
+
+
+def test_possessive_pronoun_with_single_candidate_is_not_ambiguous():
+    result = detect_referential_ambiguity(
+        "The students completed their assignments."
+    )
+
+    assert result["is_ambiguous"] is False
+
+
+def test_coordinated_group_is_recognized_as_single_reference():
+    result = detect_referential_ambiguity(
+        "Ravi and Arjun said they were selected."
+    )
+
+    assert result["is_ambiguous"] is False
