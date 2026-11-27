@@ -1,4 +1,7 @@
 
+import re
+
+
 def analyze_referential_context(
     sentence: str,
     context: list[str],
@@ -6,6 +9,10 @@ def analyze_referential_context(
 ) -> dict:
     """
     Analyse contextual evidence for possible pronoun references.
+
+    Resolve only when contextual evidence supports exactly one
+    candidate. If multiple candidates have supporting evidence,
+    preserve the ambiguity and request clarification.
     """
 
     if not possible_references:
@@ -14,6 +21,7 @@ def analyze_referential_context(
             "resolved_reference": None,
             "confidence": 0.0,
             "evidence": [],
+            "conflicting_references": [],
             "reason": "No competing references were provided."
         }
 
@@ -23,10 +31,15 @@ def analyze_referential_context(
             "resolved_reference": None,
             "confidence": 0.0,
             "evidence": [],
+            "conflicting_references": [],
             "reason": "No additional context was provided."
         }
 
-    combined_context = " ".join(context).lower()
+    combined_context = re.sub(
+        r"\s+",
+        " ",
+        " ".join(context).lower()
+    )
 
     evidence_patterns = [
         "only {person} applied",
@@ -40,23 +53,27 @@ def analyze_referential_context(
         "{person} was responsible"
     ]
 
-    scores = {
-        person: 0
-        for person in possible_references
-    }
-
     evidence_found = []
+    supported_references = []
 
     for person in possible_references:
         normalized_person = person.lower()
+        person_has_evidence = False
 
         for pattern in evidence_patterns:
             evidence_text = pattern.format(
                 person=normalized_person
             )
 
-            if evidence_text in combined_context:
-                scores[person] += 1
+            # Match complete phrases rather than partial words.
+            evidence_pattern = (
+                r"(?<!\w)"
+                + re.escape(evidence_text)
+                + r"(?!\w)"
+            )
+
+            if re.search(evidence_pattern, combined_context):
+                person_has_evidence = True
 
                 evidence_found.append({
                     "reference": person,
@@ -64,39 +81,39 @@ def analyze_referential_context(
                     "type": "supporting"
                 })
 
-    ranked_references = sorted(
-        scores.items(),
-        key=lambda item: item[1],
-        reverse=True
-    )
+        if person_has_evidence:
+            supported_references.append(person)
 
-    highest_score = ranked_references[0][1]
+    # Evidence for multiple candidates is a conflict.
+    # Do not choose a candidate based only on the number
+    # of matching phrases.
+    if len(supported_references) > 1:
+        return {
+            "status": "unresolved",
+            "resolved_reference": None,
+            "confidence": 0.0,
+            "evidence": evidence_found,
+            "conflicting_references": supported_references,
+            "reason": (
+                "Contextual evidence supports multiple candidates. "
+                "The system cannot safely determine the intended "
+                "reference without user clarification."
+            )
+        }
 
-    second_score = (
-        ranked_references[1][1]
-        if len(ranked_references) > 1
-        else 0
-    )
-
-    # Resolve only when one candidate has unique evidence.
-    if highest_score > second_score and highest_score > 0:
-
-        resolved_person = ranked_references[0][0]
-
-        # This is a heuristic score, not calibrated probability.
-        confidence = min(
-            0.95,
-            0.60 + 0.10 * (highest_score - second_score)
-        )
+    # Resolve only when exactly one candidate has evidence.
+    if len(supported_references) == 1:
+        resolved_person = supported_references[0]
 
         return {
             "status": "resolved",
             "resolved_reference": resolved_person,
-            "confidence": round(confidence, 2),
+            "confidence": 0.70,
             "evidence": evidence_found,
+            "conflicting_references": [],
             "reason": (
-                f"Contextual evidence supports {resolved_person} "
-                "more strongly than the other candidates."
+                f"Contextual evidence supports {resolved_person}. "
+                "No competing candidate has matching evidence."
             )
         }
 
@@ -104,7 +121,8 @@ def analyze_referential_context(
         "status": "unresolved",
         "resolved_reference": None,
         "confidence": 0.0,
-        "evidence": evidence_found,
+        "evidence": [],
+        "conflicting_references": [],
         "reason": (
             "The available context does not provide enough "
             "distinct evidence to select one reference."
