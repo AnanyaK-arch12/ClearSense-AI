@@ -27,7 +27,6 @@ interface AnalyzeResponse {
   context: string[]
   is_ambiguous: boolean
   detected_ambiguities: Ambiguity[]
-
   context_analysis: {
     status: string
     resolved_reference: string | null
@@ -35,7 +34,6 @@ interface AnalyzeResponse {
     evidence: Evidence[]
     reason: string
   } | null
-
   resolution: {
     status: string
     resolved_reference: string
@@ -43,7 +41,6 @@ interface AnalyzeResponse {
     confidence: number
     evidence: Evidence[]
   } | null
-
   clarification: {
     requires_clarification: boolean
     question: string | null
@@ -129,7 +126,6 @@ function App() {
 
   async function analyzeSentence() {
     if (!sentence.trim()) {
-      // Clear previous results so invalid input cannot display stale analysis.
       setResult(null)
       setResolution(null)
       setSelectedReference('')
@@ -165,7 +161,6 @@ function App() {
       const data: AnalyzeResponse = await response.json()
       setResult(data)
 
-      // Initialize the agent's first clarification message.
       if (data.clarification?.requires_clarification) {
         const initialQuestion = data.clarification.question || ''
 
@@ -205,7 +200,7 @@ function App() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          sentence: sentence.trim(),
+          sentence: result?.sentence || sentence.trim(),
           selected_reference: selectedReference,
         }),
       })
@@ -228,7 +223,9 @@ function App() {
   }
 
   async function submitHumanResponse() {
-    if (!interactionResponse.trim()) {
+    const humanMessage = interactionResponse.trim()
+
+    if (!humanMessage) {
       setError('Please enter your response before continuing.')
       return
     }
@@ -249,7 +246,7 @@ function App() {
         },
         body: JSON.stringify({
           sentence: result.sentence,
-          human_response: interactionResponse.trim(),
+          human_response: humanMessage,
           conversation_history: interactionHistory,
           turn_count: interactionTurn,
         }),
@@ -264,7 +261,6 @@ function App() {
       setInteractionTurn(data.turn_count)
       setInteractionResponse('')
       setInteractionReasoning(data.reasoning || '')
-
       setInteractionStatus(data.status)
 
       if (data.next_question) {
@@ -274,6 +270,43 @@ function App() {
       if (data.options) {
         setInteractionOptions(data.options)
       }
+
+      // Use the backend's updated conversation history.
+      // Add missing messages as a fallback to keep the UI complete.
+      const updatedHistory = [...(data.conversation_history || [])]
+
+      const hasHumanResponse = updatedHistory.some(
+        (message) =>
+          message.role === 'human' && message.content === humanMessage,
+      )
+
+      if (!hasHumanResponse) {
+        updatedHistory.push({
+          role: 'human',
+          content: humanMessage,
+        })
+      }
+
+      if (
+        data.next_question &&
+        data.status !== 'resolved' &&
+        data.status !== 'max_turns_reached'
+      ) {
+        const hasNextQuestion = updatedHistory.some(
+          (message) =>
+            message.role === 'agent' &&
+            message.content === data.next_question,
+        )
+
+        if (!hasNextQuestion) {
+          updatedHistory.push({
+            role: 'agent',
+            content: data.next_question,
+          })
+        }
+      }
+
+      setInteractionHistory(updatedHistory)
 
       if (data.status === 'resolved') {
         setInteractionResolvedReference(data.resolved_reference)
@@ -518,7 +551,6 @@ function App() {
             </div>
           )}
 
-          {/* Automatic context-based resolution */}
           {result.resolution && (
             <div className="result-card resolution-card">
               <div className="step-label">03 / CONTEXT RESOLUTION</div>
@@ -564,7 +596,6 @@ function App() {
             </div>
           )}
 
-          {/* Human-Agent Interaction */}
           {result.clarification?.requires_clarification && (
             <div className="clarification-card">
               <div className="step-label">
@@ -583,7 +614,6 @@ function App() {
                 <p>{interactionQuestion}</p>
               </div>
 
-              {/* Conversation history */}
               <div className="interpretation-group">
                 <h3>Conversation history</h3>
 
@@ -617,7 +647,6 @@ function App() {
                 </div>
               </div>
 
-              {/* Candidate suggestions */}
               {interactionOptions.length > 0 &&
                 interactionStatus !== 'resolved' && (
                   <div className="interpretation-group">
@@ -648,7 +677,6 @@ function App() {
                   </div>
                 )}
 
-              {/* Human response input */}
               {interactionStatus !== 'resolved' &&
                 interactionStatus !== 'max_turns_reached' && (
                   <div className="interpretation-group">
@@ -679,17 +707,13 @@ function App() {
                   </div>
                 )}
 
-              {/* Agent reasoning */}
               {interactionReasoning && (
                 <div className="result-card">
-                  <div className="result-card-title">
-                    AGENT REASONING
-                  </div>
+                  <div className="result-card-title">AGENT REASONING</div>
                   <p>{interactionReasoning}</p>
                 </div>
               )}
 
-              {/* Final successful interaction */}
               {interactionStatus === 'resolved' &&
                 interactionResolvedReference && (
                   <div className="result-card resolution-card">
@@ -715,7 +739,6 @@ function App() {
                   </div>
                 )}
 
-              {/* Maximum clarification reached */}
               {interactionStatus === 'max_turns_reached' && (
                 <div className="result-card">
                   <div className="step-label">
@@ -765,12 +788,9 @@ function App() {
                 </div>
               )}
 
-              {/* Legacy direct-selection fallback */}
               {interactionStatus === 'awaiting_response' && (
                 <div className="result-card">
-                  <div className="result-card-title">
-                    DIRECT SELECTION
-                  </div>
+                  <div className="result-card-title">DIRECT SELECTION</div>
 
                   <p>
                     Prefer not to type a response? You can also confirm an
@@ -811,7 +831,6 @@ function App() {
             </div>
           )}
 
-          {/* User-confirmed resolution */}
           {resolution && (
             <div className="result-card resolution-card">
               <div className="step-label">04 / RESOLUTION</div>

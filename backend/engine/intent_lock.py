@@ -163,8 +163,12 @@ def interpret_human_response(
             "status": "matched",
             "matched_reference": selected_candidate,
             "reason": (
-                "The human explicitly identified one available "
-                "reference without selecting a rejected candidate."
+                "The human explicitly rejected one or more "
+                "candidates and identified another."
+                if negated_candidates
+                else
+                "The human explicitly identified one "
+                "available reference."
             )
         }
 
